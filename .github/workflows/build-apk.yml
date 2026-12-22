@@ -31,8 +31,22 @@ jobs:
           sdkmanager "platforms;android-37.0" "build-tools;36.0.0" || sdkmanager "platforms;android-37" || true
           set -e
 
-      - name: Prepare debug keystore
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Build Debug APK
         run: |
+          SETTINGS_FILE="$(find . -maxdepth 4 -name 'settings.gradle.kts' | head -n 1)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle.kts not found!"
+            ls -la
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "Found Android project at: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
           if [ -s debug.keystore.base64 ]; then
             tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
           fi
@@ -48,17 +62,12 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-
-      - name: Build Debug APK
-        run: |
-          sed -i 's/\r$//' gradlew
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Mera-AI-Study-Assistant-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: '**/app/build/outputs/apk/debug/app-debug.apk'
           if-no-files-found: error
           retention-days: 30
